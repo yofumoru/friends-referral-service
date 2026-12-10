@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ответы REST API — Друзья и рефералы</title>
+    <link rel="stylesheet" href="./demo.css">
+    <script src="./demo.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="shell brand"><span class="brand-mark" aria-hidden="true">{ }</span> Друзья и рефералы</div>
+    </header>
+    <main class="shell">
+        <header class="intro">
+            <h1>Ответы REST API</h1>
+            <p>Демонстрационные запросы к локальному сервису. Панель показывает HTTP-статус, заголовки и тело ответа.</p>
+        </header>
+
+        <div class="workspace">
+            <section class="panel scenarios" aria-labelledby="scenarios-title">
+                <h2 id="scenarios-title">Сценарии</h2>
+                <div class="scenario-list">
+                    <button class="scenario" type="button" data-scenario="valid" aria-pressed="false"><span>Корректный email</span><span class="expected">200</span></button>
+                    <button class="scenario" type="button" data-scenario="validation" aria-pressed="true"><span>Неверный email</span><span class="expected">400</span></button>
+                    <button class="scenario" type="button" data-scenario="json" aria-pressed="false"><span>Некорректный JSON</span><span class="expected">400</span></button>
+                    <button class="scenario" type="button" data-scenario="missing" aria-pressed="false"><span>Ресурс отсутствует</span><span class="expected">404</span></button>
+                    <button class="scenario" type="button" data-scenario="method" aria-pressed="false"><span>Метод не поддерживается</span><span class="expected">405</span></button>
+                    <button class="scenario" type="button" data-scenario="media" aria-pressed="false"><span>Неверный тип содержимого</span><span class="expected">415</span></button>
+                </div>
+            </section>
+
+            <div class="exchange">
+                <section class="panel request" aria-labelledby="request-title">
+                    <div class="section-heading">
+                        <h2 id="request-title">Запрос</h2>
+                        <button class="send" id="send" type="button">Отправить запрос</button>
+                    </div>
+                    <pre id="request" aria-label="Содержимое запроса" tabindex="0"></pre>
+                </section>
+
+                <section class="panel response" aria-labelledby="response-title">
+                    <div class="section-heading response-heading">
+                        <h2 id="response-title">Ответ</h2>
+                        <span class="status" id="status" role="status">Ожидание</span>
+                    </div>
+                    <p class="response-meta" id="response-headers"></p>
+                    <pre id="response" aria-label="Тело ответа" tabindex="0"></pre>
+                </section>
+            </div>
+        </div>
+    </main>
+</body>
+</html>
