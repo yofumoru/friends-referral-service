@@ -98,6 +98,9 @@ class RestApiErrorsTest {
 
     @Test
     void demoPageRequiresDemoProfile() throws Exception {
+        mvc.perform(get("/"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
         mvc.perform(get("/demo/index.html"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));

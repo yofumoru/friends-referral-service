@@ -17,6 +17,7 @@ class ErrorDemoConfiguration implements WebMvcConfigurer {
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
+        registry.addRedirectViewController("/", "/demo/index.html");
         registry.addRedirectViewController("/demo", "/demo/index.html");
     }
 }

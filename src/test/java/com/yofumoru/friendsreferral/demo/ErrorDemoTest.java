@@ -26,6 +26,9 @@ class ErrorDemoTest {
 
     @Test
     void servesTheDemoPageAndItsAssets() throws Exception {
+        mvc.perform(get("/"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/demo/index.html"));
         mvc.perform(get("/demo"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/demo/index.html"));
