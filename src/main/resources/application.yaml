@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: friends-referral-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:55432}/${DB_NAME:friends_referral}
+    username: ${DB_USER:friends_referral}
+    password: ${DB_PASSWORD:friends_referral_dev}
+
+server:
+  address: 127.0.0.1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
