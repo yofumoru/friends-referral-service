@@ -8,6 +8,11 @@ spring:
 
 server:
   address: 127.0.0.1
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
 
 management:
   endpoints:
