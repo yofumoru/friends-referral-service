@@ -1,0 +1,249 @@
+openapi: 3.0.3
+info:
+  title: Friends Referral — Friend Requests API
+  version: 1.0.0
+  description: REST API для отправки, просмотра, принятия и отклонения заявок в друзья.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Friend requests
+security:
+  - sessionCookie: []
+paths:
+  /api/friend-requests:
+    post:
+      tags: [Friend requests]
+      operationId: sendFriendRequest
+      summary: Отправить заявку
+      description: |
+        Создаёт PENDING или возвращает существующую открытую заявку того же
+        направления с тем же ID. Встречная заявка и существующая дружба —
+        конфликт. После отклонения можно создать новую заявку.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipientId]
+              properties:
+                recipientId:
+                  $ref: '#/components/schemas/Id'
+            example:
+              recipientId: 12
+      responses:
+        '200':
+          description: Создана или найдена открытая заявка.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingRequest'
+              example: {id: 35, senderId: 11, recipientId: 12, status: PENDING}
+        '400':
+          description: Некорректное тело, ID или заявка самому себе.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Получатель отсутствует.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Уже есть дружба или открытая встречная заявка.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+  /api/friend-requests/incoming:
+    get:
+      tags: [Friend requests]
+      operationId: listIncomingFriendRequests
+      summary: Входящие заявки текущего пользователя
+      description: Только PENDING, сортировка по ID, пустой список при отсутствии.
+      responses:
+        '200':
+          description: Входящие заявки.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PendingRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/friend-requests/{id}/accept:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Friend requests]
+      operationId: acceptFriendRequest
+      summary: Принять заявку
+      description: |
+        Только получатель. PENDING → ACCEPTED и создание дружбы одной транзакцией.
+        Повторное принятие ничего не меняет, даже после удаления дружбы.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '204':
+          description: Заявка принята или уже была принята. Тела ответа нет.
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RequestNotFound'
+        '409':
+          description: Заявка отклонена или дружба уже создана другой заявкой.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/friend-requests/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Friend requests]
+      operationId: rejectFriendRequest
+      summary: Отклонить заявку
+      description: |
+        Только получатель. PENDING → REJECTED, без дружбы. Повторное отклонение
+        возвращает тот же результат. ACCEPTED отклонить нельзя.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: Заявка отклонена или уже была отклонена.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [REJECTED]
+              example: {status: REJECTED}
+        '400':
+          $ref: '#/components/responses/InvalidId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/RequestNotFound'
+        '409':
+          description: Заявка ранее принята.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Сессия пользователя, созданная при авторизации через POST /api/auth/login.
+  parameters:
+    Csrf:
+      name: X-CSRF-TOKEN
+      in: header
+      required: true
+      description: Токен текущей сессии из GET /api/auth/csrf. После авторизации необходимо получить новый токен.
+      schema:
+        type: string
+    RequestId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+  schemas:
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+    PendingRequest:
+      type: object
+      required: [id, senderId, recipientId, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        senderId:
+          $ref: '#/components/schemas/Id'
+        recipientId:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum: [PENDING]
+    Problem:
+      type: object
+      required: [status, code, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                nullable: true
+              message:
+                type: string
+  responses:
+    InvalidId:
+      description: Некорректный ID заявки.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Требуется действующая сессия.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: CSRF отсутствует или неверен.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RequestNotFound:
+      description: Заявка отсутствует или адресована другому пользователю.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMedia:
+      description: Требуется Content-Type application/json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
