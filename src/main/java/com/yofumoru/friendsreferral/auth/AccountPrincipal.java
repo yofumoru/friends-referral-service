@@ -9,7 +9,7 @@ public final class AccountPrincipal extends User {
 
     private final long id;
 
-    AccountPrincipal(long id, String email, String passwordHash) {
+    public AccountPrincipal(long id, String email, String passwordHash) {
         super(email, passwordHash, List.of(new SimpleGrantedAuthority("ROLE_USER")));
         this.id = id;
     }
