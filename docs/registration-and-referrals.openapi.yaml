@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: Friends Referral — Registration and Referrals API
+  version: 1.0.0
+  description: >-
+    Контракт публичной регистрации и чтения реферальных приглашений.
+    Для изменяющих запросов требуется CSRF-токен из GET /api/auth/csrf.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Registration
+  - name: Referrals
+security:
+  - sessionCookie: []
+paths:
+  /api/auth/csrf:
+    get:
+      tags: [Registration]
+      operationId: getCsrfToken
+      summary: Получить CSRF-токен
+      responses:
+        '200':
+          description: CSRF-токен и имя заголовка для изменяющих запросов.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [headerName, token]
+                properties:
+                  headerName:
+                    type: string
+                    example: X-CSRF-TOKEN
+                  token:
+                    type: string
+  /api/auth/register:
+    post:
+      tags: [Registration]
+      operationId: registerAccount
+      summary: Зарегистрировать пользователя
+      description: >-
+        Публичный запрос: действующая авторизация не нужна. Необходима HTTP-сессия,
+        полученная вместе с CSRF-токеном. При регистрации по ссылке клиент передаёт
+        извлечённый из неё код в referralCode; URL ссылки сам по себе не передаётся.
+      parameters:
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationForm'
+            examples:
+              withoutReferral:
+                summary: Регистрация без приглашения
+                value:
+                  email: user@example.test
+                  password: Password123
+              withReferral:
+                summary: Регистрация с реферальным кодом
+                value:
+                  email: invited@example.test
+                  password: Password123
+                  referralCode: ABC123
+      responses:
+        '201':
+          description: Пользователь создан.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationResult'
+              example:
+                id: 7
+        '400':
+          description: Ошибка валидации или неизвестный реферальный код.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Пользователь с таким email уже существует.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+  /api/referrals/invited:
+    get:
+      tags: [Referrals]
+      operationId: listInvitedUsers
+      summary: Получить ID приглашённых текущим пользователем
+      description: >-
+        Возвращает список invitee_id для inviter_id текущей сессии,
+        отсортированный по ID. Пустая история возвращается как пустой массив.
+        Путь и формат ответа соответствуют примеру из инструкции команды;
+        перед объединением нужно подтвердить контракт с участником 3.
+      responses:
+        '200':
+          description: Список ID приглашённых пользователей.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Id'
+              examples:
+                empty:
+                  value: []
+                invited:
+                  value: [12, 15]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: >-
+        Сессионная cookie. Для регистрации достаточно анонимной сессии,
+        для GET /api/referrals/invited пользователь должен быть авторизован.
+  parameters:
+    Csrf:
+      name: X-CSRF-TOKEN
+      in: header
+      required: true
+      description: Значение token из GET /api/auth/csrf для той же сессии.
+      schema:
+        type: string
+  schemas:
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+    RegistrationForm:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          writeOnly: true
+        referralCode:
+          type: string
+          maxLength: 128
+          nullable: true
+          description: Необязательный код из реферальной ссылки.
+          example: ABC123
+    RegistrationResult:
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+    Problem:
+      type: object
+      required: [status, code, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          example: VALIDATION_FAILED
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                nullable: true
+              message:
+                type: string
+  responses:
+    Unauthorized:
+      description: Требуется действующая авторизованная сессия.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: CSRF-токен отсутствует, неверен или не принадлежит текущей сессии.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMedia:
+      description: Требуется Content-Type application/json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
