@@ -1,48 +1,168 @@
 openapi: 3.0.3
+
 info:
-  title: Friends Referral — Registration and Referrals API
-  version: 1.0.0
-  description: >-
-    Контракт публичной регистрации и чтения реферальных приглашений.
-    Для изменяющих запросов требуется CSRF-токен из GET /api/auth/csrf.
+  title: Friends Referral — Authentication and Registration API
+  version: 1.1.0
+  description: |
+    Документация фактически реализованных методов авторизации и регистрации.
+
+    Для POST-запросов необходим CSRF-токен из GET /api/auth/csrf.
+    После успешного входа необходимо получить новый CSRF-токен.
+
+    Реферальные эндпоинты будут добавлены после реализации и согласования
+    соответствующего API.
+
 servers:
   - url: http://localhost:8080
+
 tags:
+  - name: Authentication
+    description: Управление пользовательской сессией.
   - name: Registration
-  - name: Referrals
+    description: Создание пользовательского аккаунта.
+
 security:
   - sessionCookie: []
+
 paths:
   /api/auth/csrf:
     get:
-      tags: [Registration]
+      tags:
+        - Authentication
       operationId: getCsrfToken
       summary: Получить CSRF-токен
+      description: |
+        Публичный метод. Возвращает CSRF-токен и параметры его передачи.
+        Клиент должен сохранить JSESSIONID и использовать полученный токен
+        в последующих POST-запросах.
+      security: []
       responses:
         '200':
-          description: CSRF-токен и имя заголовка для изменяющих запросов.
+          description: CSRF-токен успешно получен.
           content:
             application/json:
               schema:
-                type: object
-                required: [headerName, token]
-                properties:
-                  headerName:
-                    type: string
-                    example: X-CSRF-TOKEN
-                  token:
-                    type: string
+                $ref: '#/components/schemas/CsrfToken'
+              example:
+                headerName: X-CSRF-TOKEN
+                parameterName: _csrf
+                token: example-csrf-token
+
+  /api/auth/login:
+    post:
+      tags:
+        - Authentication
+      operationId: login
+      summary: Войти в аккаунт
+      description: |
+        Публичный метод. Принимает email и пароль.
+        CSRF-токен обязателен.
+
+        После успешного входа создаётся авторизованная сессия.
+        Предыдущий CSRF-токен очищается, поэтому для последующих
+        изменяющих запросов необходимо получить новый.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: user@example.test
+              password: Password123
+      responses:
+        '200':
+          description: Вход выполнен успешно.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+              example:
+                id: 7
+                email: user@example.test
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Неверные учётные данные.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/me:
+    get:
+      tags:
+        - Authentication
+      operationId: getCurrentUser
+      summary: Получить данные текущего пользователя
+      description: |
+        Возвращает ID и email пользователя, определённого
+        по авторизованной HTTP-сессии.
+      responses:
+        '200':
+          description: Данные текущего пользователя.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+              example:
+                id: 7
+                email: user@example.test
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/logout:
+    post:
+      tags:
+        - Authentication
+      operationId: logout
+      summary: Выйти из аккаунта
+      description: |
+        Завершает пользовательскую сессию.
+        Для запроса необходим CSRF-токен.
+        После успешного выхода сервер возвращает пустой ответ.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Выход выполнен успешно.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/auth/register:
     post:
-      tags: [Registration]
+      tags:
+        - Registration
       operationId: registerAccount
       summary: Зарегистрировать пользователя
-      description: >-
-        Публичный запрос: действующая авторизация не нужна. Необходима HTTP-сессия,
-        полученная вместе с CSRF-токеном. При регистрации по ссылке клиент передаёт
-        извлечённый из неё код в referralCode; URL ссылки сам по себе не передаётся.
+      description: |
+        Публичный метод регистрации.
+
+        Регистрация доступна без авторизованной сессии,
+        но CSRF-токен и связанная с ним сессия обязательны.
+
+        referralCode необязателен. При регистрации по приглашению
+        клиент передаёт извлечённый из ссылки реферальный код.
+
+        Пароль передаётся в исходном виде. Хеширование выполняет сервер.
+      security:
+        - sessionCookie: []
       parameters:
-        - $ref: '#/components/parameters/Csrf'
+        - $ref: '#/components/parameters/CsrfHeader'
       requestBody:
         required: true
         content:
@@ -56,14 +176,14 @@ paths:
                   email: user@example.test
                   password: Password123
               withReferral:
-                summary: Регистрация с реферальным кодом
+                summary: Регистрация с приглашением
                 value:
                   email: invited@example.test
                   password: Password123
                   referralCode: ABC123
       responses:
         '201':
-          description: Пользователь создан.
+          description: Пользователь успешно создан.
           content:
             application/json:
               schema:
@@ -79,69 +199,81 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: Пользователь с таким email уже существует.
+          description: Пользователь с указанным email уже существует.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '415':
           $ref: '#/components/responses/UnsupportedMedia'
-  /api/referrals/invited:
-    get:
-      tags: [Referrals]
-      operationId: listInvitedUsers
-      summary: Получить ID приглашённых текущим пользователем
-      description: >-
-        Возвращает список invitee_id для inviter_id текущей сессии,
-        отсортированный по ID. Пустая история возвращается как пустой массив.
-        Путь и формат ответа соответствуют примеру из инструкции команды;
-        перед объединением нужно подтвердить контракт с участником 3.
-      responses:
-        '200':
-          description: Список ID приглашённых пользователей.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Id'
-              examples:
-                empty:
-                  value: []
-                invited:
-                  value: [12, 15]
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 components:
+
   securitySchemes:
     sessionCookie:
       type: apiKey
       in: cookie
       name: JSESSIONID
-      description: >-
-        Сессионная cookie. Для регистрации достаточно анонимной сессии,
-        для GET /api/referrals/invited пользователь должен быть авторизован.
+      description: |
+        Cookie сохраняет HTTP-сессию. Для login и register достаточно анонимной сессии,
+        связанной с CSRF-токеном. Для защищённых методов требуется авторизованная сессия.
+
   parameters:
-    Csrf:
+    CsrfHeader:
       name: X-CSRF-TOKEN
       in: header
       required: true
-      description: Значение token из GET /api/auth/csrf для той же сессии.
+      description: |
+        Значение token из GET /api/auth/csrf.
+        Заголовок должен принадлежать той же HTTP-сессии.
       schema:
         type: string
+
   schemas:
-    Id:
-      type: integer
-      format: int64
-      minimum: 1
-    RegistrationForm:
+
+    CsrfToken:
       type: object
-      required: [email, password]
+      required:
+        - headerName
+        - parameterName
+        - token
+      properties:
+        headerName:
+          type: string
+          example: X-CSRF-TOKEN
+        parameterName:
+          type: string
+          example: _csrf
+        token:
+          type: string
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
       properties:
         email:
           type: string
           format: email
+          maxLength: 254
+        password:
+          type: string
           minLength: 1
+          maxLength: 256
+          writeOnly: true
+
+    RegistrationForm:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
           maxLength: 254
         password:
           type: string
@@ -152,17 +284,38 @@ components:
           type: string
           maxLength: 128
           nullable: true
-          description: Необязательный код из реферальной ссылки.
-          example: ABC123
-    RegistrationResult:
+          description: Необязательный реферальный код.
+
+    CurrentUser:
       type: object
-      required: [id]
+      required:
+        - id
+        - email
       properties:
         id:
-          $ref: '#/components/schemas/Id'
+          type: integer
+          format: int64
+          minimum: 1
+        email:
+          type: string
+          format: email
+
+    RegistrationResult:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+
     Problem:
       type: object
-      required: [status, code, detail]
+      required:
+        - status
+        - detail
+        - code
       properties:
         type:
           type: string
@@ -180,29 +333,50 @@ components:
           example: VALIDATION_FAILED
         fieldErrors:
           type: array
+          description: Детали ошибок валидации полей.
           items:
             type: object
+            required:
+              - message
             properties:
               field:
                 type: string
                 nullable: true
               message:
                 type: string
+
   responses:
+
+    BadRequest:
+      description: Некорректный запрос или ошибка валидации.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
     Unauthorized:
-      description: Требуется действующая авторизованная сессия.
+      description: Необходима авторизованная пользовательская сессия.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+
     Forbidden:
-      description: CSRF-токен отсутствует, неверен или не принадлежит текущей сессии.
+      description: CSRF-токен отсутствует, неверен или принадлежит другой сессии.
       content:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+
     UnsupportedMedia:
-      description: Требуется Content-Type application/json.
+      description: Необходим Content-Type application/json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+    InternalServerError:
+      description: Внутренняя ошибка сервера.
       content:
         application/problem+json:
           schema:

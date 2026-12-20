@@ -96,6 +96,97 @@ class ReferralSchemaTest {
                 .single()).isEqualTo(ownerId);
     }
 
+
+    @Test
+    void referralCodeMustReferenceExistingUser() {
+        assertThatThrownBy(() -> jdbc.sql(
+                        "INSERT INTO referral_codes (code, user_id) "
+                                + "VALUES ('GHOST123', :userId)")
+                .param("userId", 999_999L)
+                .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM referral_codes")
+                .query(Integer.class)
+                .single()).isZero();
+    }
+
+    @Test
+    void invitationMustReferenceExistingInviteeAndSetCreationTime() {
+        jdbc.sql("""
+                INSERT INTO referral_invitations (inviter_id, invitee_id)
+                VALUES (:inviter, :invitee)
+                """)
+                .param("inviter", ownerId)
+                .param("invitee", secondUserId)
+                .update();
+
+        assertThat(jdbc.sql("""
+                SELECT created_at IS NOT NULL
+                FROM referral_invitations
+                WHERE invitee_id = :invitee
+                """)
+                .param("invitee", secondUserId)
+                .query(Boolean.class)
+                .single()).isTrue();
+
+        assertThatThrownBy(() -> jdbc.sql("""
+                INSERT INTO referral_invitations (inviter_id, invitee_id)
+                VALUES (:inviter, :invitee)
+                """)
+                .param("inviter", ownerId)
+                .param("invitee", 999_999L)
+                .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM referral_invitations")
+                .query(Integer.class)
+                .single()).isOne();
+    }
+
+    @Test
+    void deletingFriendshipMustNotDeleteReferralHistory() {
+        jdbc.sql("""
+                INSERT INTO referral_invitations (inviter_id, invitee_id)
+                VALUES (:inviter, :invitee)
+                """)
+                .param("inviter", ownerId)
+                .param("invitee", secondUserId)
+                .update();
+
+        long lowId = Math.min(ownerId, secondUserId);
+        long highId = Math.max(ownerId, secondUserId);
+
+        jdbc.sql("""
+                INSERT INTO friendships (user_low_id, user_high_id)
+                VALUES (:low, :high)
+                """)
+                .param("low", lowId)
+                .param("high", highId)
+                .update();
+
+        jdbc.sql("""
+                DELETE FROM friendships
+                WHERE user_low_id = :low AND user_high_id = :high
+                """)
+                .param("low", lowId)
+                .param("high", highId)
+                .update();
+
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM friendships")
+                .query(Integer.class)
+                .single()).isZero();
+
+        assertThat(jdbc.sql("""
+                SELECT COUNT(*) FROM referral_invitations
+                WHERE inviter_id = :inviter AND invitee_id = :invitee
+                """)
+                .param("inviter", ownerId)
+                .param("invitee", secondUserId)
+                .query(Integer.class)
+                .single()).isOne();
+    }
+
     private long userId(String email) {
         return jdbc.sql("SELECT id FROM users WHERE email = :email")
                 .param("email", email)
