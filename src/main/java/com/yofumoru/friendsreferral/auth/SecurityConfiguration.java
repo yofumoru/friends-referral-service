@@ -79,6 +79,7 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers("/api/demo/validate").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/demo/absent").permitAll()
                         .requestMatchers("/api/**").authenticated()
