@@ -109,19 +109,97 @@ sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 
 ## Автоматические тесты
 
-Тесты запускаются через Maven Wrapper без Docker. Для аутентификации и транзакций используется H2 в режиме совместимости с PostgreSQL. Flyway применяет те же миграции, что и при запуске приложения.
+Требуется JDK 21. Команды выполняются из папки с `pom.xml`. Maven Wrapper скачивает зависимости при первом запуске. Основной набор тестов использует изолированные базы H2 в памяти в режиме PostgreSQL. Flyway применяет те же миграции, что и при запуске приложения. Docker для этого набора не нужен.
 
 | Команда | Windows PowerShell | Linux и macOS |
 | --- | --- | --- |
-| Запуск тестов | `.\mvnw.cmd test` | `sh ./mvnw test` |
+| Обычные тесты | `.\mvnw.cmd test` | `sh ./mvnw test` |
+| Только сквозной сценарий | `.\mvnw.cmd "-Dtest=TeamFlowTest" test` | `sh ./mvnw -Dtest=TeamFlowTest test` |
 | Сборка с проверками | `.\mvnw.cmd verify` | `sh ./mvnw verify` |
 
-| Класс | Что проверяется |
-| --- | --- |
-| `RestApiErrorsTest` | HTTP-статусы, формат ошибок, валидация и обработка некорректных запросов. |
-| `ErrorDemoTest` | Работа демонстрационной страницы и обработка примеров запросов. |
-| `AuthenticationTest` | Хеширование, вход, сессия, CSRF, выход и доступ без авторизации. |
-| `TransactionTest` | Регистрация с кодом и без него, повторный email, откат при ошибках, права получателя и одновременное принятие заявки. |
+| Класс | База | Что проверяется |
+| --- | --- | --- |
+| `RestApiErrorsTest`, `ErrorDemoTest` | Без БД | Формат ошибок, валидация, демонстрация. |
+| `AuthenticationTest` | H2 | Вход, хеширование, сессия, CSRF, выход и доступ. |
+| `RegistrationTest`, `ReferralApiTest`, `ReferralSchemaTest` | H2 | Регистрация, реферальные коды и ссылки, история приглашений, ограничения схемы. |
+| `TransactionTest` | H2 | Регистрация по коду, повторный email, откат, одновременное принятие заявки. |
+| `FriendRequestTest`, `FriendsControllerTest` | H2 | Заявки, статусы, список друзей и удаление дружбы. |
+| `TeamFlowTest` | H2 | Две отдельные HTTP-сессии, регистрация по приглашению, получение кода, список приглашённых, заявка, принятие, список друзей у обоих, удаление связи и сохранение истории. |
+| `PostgresConcurrencyTest` | PostgreSQL | Два запроса регистрации на одну почту с кодом, две одинаковые заявки, два принятия, целостность данных и откат при ошибках. |
+| `PostgresPersistenceTest` | PostgreSQL | Независимые запуски приложения, сравнение данных пяти таблиц до и после перезапуска, специальный двухфазный режим для перезапуска PostgreSQL. |
+
+### Подготовка отдельной PostgreSQL для тестов
+
+PostgreSQL-тесты включаются только при `POSTGRES_TESTS=true`. Без этой переменной JUnit помечает их как пропущенные. Чтобы не затронуть основную базу, используется отдельный Compose-проект `friends-referral-test` из файла `compose.test.yaml`. Запустите Docker и выполните:
+
+```sh
+docker compose -f compose.test.yaml up -d --wait postgres-test
+```
+
+Compose поднимет PostgreSQL 18 на `127.0.0.1:55433` с отдельными базой и пользователем `friends_referral_test` и паролем `friends_referral_test_dev`. При первом запуске Flyway сам создаст таблицы. Тесты проверяют имя базы и пользователя, а при очистке удаляют только строки с собственным уникальным префиксом. Основной `compose.yaml`, том приложения и база `friends_referral` не используются. Если порт занят, задайте `PG_TEST_PORT` в той же оболочке до запуска Compose и Maven.
+
+### Запуск PostgreSQL-тестов
+
+Windows PowerShell:
+
+```powershell
+$env:POSTGRES_TESTS = "true"
+.\mvnw.cmd "-Dtest=PostgresConcurrencyTest,PostgresPersistenceTest" test
+```
+
+Linux и macOS:
+
+```sh
+export POSTGRES_TESTS=true
+sh ./mvnw -Dtest=PostgresConcurrencyTest,PostgresPersistenceTest test
+```
+
+Чтобы запустить весь набор одновременно с PostgreSQL, оставьте `POSTGRES_TESTS=true` и выполните обычную команду `test` без параметра `-Dtest`. Для возврата к тестам без PostgreSQL удалите переменную `POSTGRES_TESTS` (`Remove-Item Env:POSTGRES_TESTS` в PowerShell или `unset POSTGRES_TESTS` в Linux и macOS).
+
+`PostgresConcurrencyTest` проверяет ожидаемые HTTP-статусы и итоговое состояние реальной базы. Например, при повторной регистрации остаются ровно одна учётная запись и одно приглашение, а два принятия одной заявки создают одну упорядоченную пару друзей. Проверки отката специально вызывают ошибку регистрации и конфликт создания дружбы.
+
+Тест `PostgresPersistenceTest` создаёт через REST два пользователя, код, приглашение, заявку и дружбу, закрывает первый экземпляр Spring Boot вместе с пулом подключений, запускает новый экземпляр и сравнивает ID, email, хеши, код, статус, связи и даты создания во всех пяти таблицах. После перезапуска тест также входит в оба аккаунта и проверяет код, приглашённых и друзей через REST API. После успешной проверки тест удаляет созданные им строки.
+
+### Проверка сохранности после перезапуска PostgreSQL
+
+Для проверки полного перезапуска приложения и контейнера используйте две отдельные команды Maven. Первый запуск создаёт данные и сохраняет локальный снимок в `target/postgres-persistence.properties`. Второй запускает приложение заново, сравнивает снимок с PostgreSQL и после успеха удаляет свои тестовые строки и файл снимка. Между командами нельзя удалять том PostgreSQL или выполнять `mvn clean`.
+
+Windows PowerShell (автоматический сценарий с остановкой при ошибке):
+
+```powershell
+.\scripts\check-postgres-persistence.ps1
+```
+
+Ручной запуск проверки (сначала запустите тестовую базу):
+
+```powershell
+docker compose -f compose.test.yaml up -d --wait postgres-test
+$env:POSTGRES_TESTS = "true"
+.\mvnw.cmd "-Dtest=PostgresPersistenceTest" "-Dpostgres.persistence.phase=seed" test
+# Продолжайте только после BUILD SUCCESS.
+docker compose -f compose.test.yaml stop postgres-test
+docker compose -f compose.test.yaml up -d --wait postgres-test
+.\mvnw.cmd "-Dtest=PostgresPersistenceTest" "-Dpostgres.persistence.phase=verify" test
+Remove-Item Env:POSTGRES_TESTS
+```
+
+Linux и macOS (автоматически останавливается при любой ошибке):
+
+```sh
+sh ./scripts/check-postgres-persistence.sh
+```
+
+Ожидаемый результат каждой команды Maven — `BUILD SUCCESS`, `Failures: 0`, `Errors: 0`. Для PostgreSQL-тестов также проверьте, что они не пропущены (`Skipped: 0`). Отчёты Surefire находятся в `target/surefire-reports/`. Если проверка сохранности не прошла, сохраните снимок для диагностики и не удаляйте тестовый том.
+
+После тестов контейнер можно остановить с сохранением данных:
+
+```sh
+docker compose -f compose.test.yaml down
+```
+
+### Контракты сквозного теста
+
+Сквозные тесты используют `POST /api/auth/register` (JSON `email`, `password`, необязательный `referralCode`, результат `201` с `id`), `POST /api/referrals/code` (с CSRF, JSON с `code` и `link`), `GET /api/referrals/invited` (массив объектов `id`, `email`, `invitedAt`), существующие эндпоинты `/api/friend-requests` и `/api/friends`. Вызовы проходят через REST-контроллеры приложения с отдельными пользовательскими сессиями и CSRF-токенами.
 
 ## Распределение работы
 
