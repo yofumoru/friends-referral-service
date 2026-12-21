@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Friends Demo" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.yofumoru.friendsreferral.LocalDemo" />
+    <module name="friends-referral-service" />
+    <method v="2"><option name="Make" enabled="true" /></method>
+  </configuration>
+</component>
