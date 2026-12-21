@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,8 +33,17 @@ class RegistrationController {
 
     @PostMapping(path = "/api/auth/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    Result register(@Valid @RequestBody Form form) {
-        long id = registration.register(form.email(), form.password(), form.referralCode());
+    Result register(@Valid @RequestBody Form form,
+                    @RequestParam(name = "ref", required = false) String[] refs) {
+        String code = form.referralCode();
+        if (refs != null) {
+            if (refs.length != 1 || refs[0].isBlank() || refs[0].length() > 128
+                    || (code != null && !code.equals(refs[0]))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid referral parameters");
+            }
+            code = refs[0];
+        }
+        long id = registration.register(form.email(), form.password(), code);
         return new Result(id);
     }
 }

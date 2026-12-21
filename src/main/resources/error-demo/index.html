@@ -1,54 +1,84 @@
 <!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ответы REST API — Друзья и рефералы</title>
-    <link rel="stylesheet" href="./demo.css">
-    <script src="./demo.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Круг · Друзья и приглашения</title>
+  <link rel="stylesheet" href="/ui/app.css">
+  <script defer src="/ui/demo.js"></script>
 </head>
 <body>
-    <header class="topbar">
-        <div class="shell brand"><span class="brand-mark" aria-hidden="true">{ }</span> Друзья и рефералы</div>
-    </header>
-    <main class="shell">
-        <header class="intro">
-            <h1>Ответы REST API</h1>
-            <p>Демонстрационные запросы к локальному сервису. Панель показывает HTTP-статус, заголовки и тело ответа.</p>
-        </header>
-
-        <div class="workspace">
-            <section class="panel scenarios" aria-labelledby="scenarios-title">
-                <h2 id="scenarios-title">Сценарии</h2>
-                <div class="scenario-list">
-                    <button class="scenario" type="button" data-scenario="valid" aria-pressed="false"><span>Корректный email</span><span class="expected">200</span></button>
-                    <button class="scenario" type="button" data-scenario="validation" aria-pressed="true"><span>Неверный email</span><span class="expected">400</span></button>
-                    <button class="scenario" type="button" data-scenario="json" aria-pressed="false"><span>Некорректный JSON</span><span class="expected">400</span></button>
-                    <button class="scenario" type="button" data-scenario="missing" aria-pressed="false"><span>Ресурс отсутствует</span><span class="expected">404</span></button>
-                    <button class="scenario" type="button" data-scenario="method" aria-pressed="false"><span>Метод не поддерживается</span><span class="expected">405</span></button>
-                    <button class="scenario" type="button" data-scenario="media" aria-pressed="false"><span>Неверный тип содержимого</span><span class="expected">415</span></button>
-                </div>
-            </section>
-
-            <div class="exchange">
-                <section class="panel request" aria-labelledby="request-title">
-                    <div class="section-heading">
-                        <h2 id="request-title">Запрос</h2>
-                        <button class="send" id="send" type="button">Отправить запрос</button>
-                    </div>
-                    <pre id="request" aria-label="Содержимое запроса" tabindex="0"></pre>
-                </section>
-
-                <section class="panel response" aria-labelledby="response-title">
-                    <div class="section-heading response-heading">
-                        <h2 id="response-title">Ответ</h2>
-                        <span class="status" id="status" role="status">Ожидание</span>
-                    </div>
-                    <p class="response-meta" id="response-headers"></p>
-                    <pre id="response" aria-label="Тело ответа" tabindex="0"></pre>
-                </section>
-            </div>
+<header><div class="wrap bar">
+  <div class="logo"><svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="#424bdf" stroke-width="5"><circle cx="14" cy="23" r="10"/><circle cx="26" cy="17" r="10"/></g></svg>Круг</div>
+  <nav>
+    <a id="errors" href="/demo/errors.html" hidden>Примеры ошибок</a>
+    <a href="/swagger-ui.html" target="_blank" rel="noreferrer">Swagger ↗</a>
+    <button class="light" id="journal"><b>&lt;/&gt;</b> Журнал API</button>
+  </nav>
+</div></header>
+<main class="wrap">
+  <section id="guest" class="welcome" hidden>
+    <div class="intro">
+      <div class="eyebrow"><i></i> Друзья и приглашения</div>
+      <h1>Соберите свой<br><em>круг друзей</em></h1>
+      <p>Делитесь личной ссылкой, принимайте заявки и следите за тем, кто присоединился.</p>
+      <img src="/ui/invite.svg" alt="" width="480" height="240">
+    </div>
+    <div class="card auth">
+      <div class="switch"><button id="signup">Регистрация</button><button id="signin">Вход</button></div>
+      <h2 id="formTitle">Создать аккаунт</h2>
+      <p id="context" hidden></p>
+      <form id="account">
+        <label>Электронная почта<input id="email" type="email" autocomplete="username" required maxlength="254" placeholder="name@example.com"></label>
+        <label>Пароль<input id="password" type="password" required maxlength="256" placeholder="Введите пароль" autocomplete="new-password"></label>
+        <label id="codeLabel">Код приглашения <small id="hint">необязательно</small><input id="code" placeholder="Код из приглашения" maxlength="128" autocomplete="off"></label>
+        <button id="submit" class="primary">Зарегистрироваться</button>
+        <p id="authError" role="alert" hidden></p>
+      </form>
+      <button id="back" class="link" hidden>Вернуться в свой аккаунт</button>
+    </div>
+  </section>
+  <section id="home" hidden>
+    <div class="profile row">
+      <div class="avatar" id="initial"></div>
+      <div class="grow"><h2 id="who"></h2><button id="userId" class="link"></button></div>
+      <button id="refresh" class="light">↻ Обновить</button><button id="logout" class="light">Выйти</button>
+    </div>
+    <div class="grid">
+      <aside>
+        <div class="card invite">
+          <h2>Пригласить друзей</h2>
+          <p>После регистрации по ссылке человек появится в списке приглашённых.</p>
+          <button id="issue" class="primary">Получить код и ссылку</button>
+          <div id="share" hidden>
+            <label>Ваш код<input readonly id="myCode"></label>
+            <button id="copyCode" class="link">Скопировать код</button>
+            <label>Ссылка для регистрации<input readonly id="url"></label>
+            <button id="copyLink" class="primary">Скопировать ссылку</button>
+            <a id="openInvite">Открыть приглашение</a>
+          </div>
         </div>
-    </main>
-</body>
-</html>
+        <form class="card" id="send">
+          <h3>Добавить в друзья</h3>
+          <label>ID пользователя<input id="recipient" type="number" min="1" max="9007199254740991" required placeholder="Например, 2"></label>
+          <button class="primary">Отправить заявку</button>
+        </form>
+      </aside>
+      <div class="card lists">
+        <div class="tabs"><button id="friends">Друзья</button><button id="incoming">Заявки</button><button id="invited">Приглашённые</button></div>
+        <div id="items"></div>
+      </div>
+    </div>
+  </section>
+  <div id="message" role="status" hidden></div>
+  <details class="guide"><summary>Как показать весь сценарий с двумя аккаунтами?</summary>
+  <ol><li>Создайте первый аккаунт и получите ссылку. Скопируйте её в приватное окно того же компьютера, чтобы сохранить две независимые сессии.</li>
+  <li>Во втором окне зарегистрируйтесь по ссылке. Код заполнится автоматически.</li>
+  <li>В первом окне нажмите «Обновить», затем «Приглашённые» и «Добавить». Во втором обновите «Заявки» и примите или отклоните заявку.</li>
+  <li>После принятия проверьте друзей у обоих. Удалите связь и убедитесь, что запись в «Приглашённых» осталась. Запросы и ответы доступны в журнале API.</li></ol></details>
+</main>
+<dialog id="log"><div class="row"><h2 class="grow">Журнал API</h2><button class="light" id="clear">Очистить</button><button class="light" id="close" aria-label="Закрыть">✕</button></div>
+<p>Последние 40 запросов этой страницы. Пароли и CSRF-токены скрыты.</p><div id="events"></div></dialog>
+<dialog id="confirm"><h2>Удалить из друзей?</h2><p id="removeText"></p><form method="dialog" class="row"><button class="light" value="cancel">Отмена</button><button class="danger" value="yes">Удалить</button></form></dialog>
+</body></html>
