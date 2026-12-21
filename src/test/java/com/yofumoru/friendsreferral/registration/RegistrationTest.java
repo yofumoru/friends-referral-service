@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +60,42 @@ class RegistrationTest {
                 .param("code", REFERRAL_CODE)
                 .param("userId", inviterId)
                 .update();
+    }
+
+    @Test
+    void registrationPageAndQueryCodeWorkWithoutDemoProfile() throws Exception {
+        mvc.perform(get("/register").param("ref", REFERRAL_CODE))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/ui/demo.js")));
+        mvc.perform(get("/ui/demo.js")).andExpect(status().isOk());
+        var session = csrf();
+        var response = mvc.perform(post("/api/auth/register").param("ref", REFERRAL_CODE)
+                        .session(session.session()).header(session.headerName(), session.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"link@example.test","password":"link-password"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        long id = JsonPath.parse(response.getContentAsString()).read("$.id", Long.class);
+        assertThat(jdbc.sql("SELECT inviter_id FROM referral_invitations WHERE invitee_id = ?")
+                .param(id).query(Long.class).single()).isEqualTo(inviterId);
+    }
+
+    @Test
+    void rejectsAmbiguousEmptyOrUnknownLinksWithoutSavingAnAccount() throws Exception {
+        int before = userCount();
+        var session = csrf();
+        for (String ref : new String[]{"", " ", "unknown", REFERRAL_CODE, REFERRAL_CODE + "&ref=other"}) {
+            var request = post("/api/auth/register").session(session.session())
+                    .header(session.headerName(), session.token()).contentType(MediaType.APPLICATION_JSON)
+                    .param("ref", ref.split("&ref="));
+            String code = ref.equals(REFERRAL_CODE) ? "other" : null;
+            mvc.perform(request.content("""
+                            {"email":"badlink@example.test","password":"test","referralCode":%s}
+                            """.formatted(code == null ? "null" : "\"" + code + "\"")))
+                    .andExpect(status().isBadRequest());
+            assertThat(userCount()).isEqualTo(before);
+        }
     }
 
     @Test
