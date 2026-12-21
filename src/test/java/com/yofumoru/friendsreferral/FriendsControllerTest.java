@@ -1,4 +1,4 @@
-package com.yofumoru.friendsreferral.auth;
+package com.yofumoru.friendsreferral;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -10,14 +10,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.yofumoru.friendsreferral.auth.AccountPrincipal;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:friends;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
+                + ";INIT=CREATE DOMAIN IF NOT EXISTS TIMESTAMPTZ AS TIMESTAMP WITH TIME ZONE",
+        "spring.datasource.username=sa",
+        "spring.datasource.password="
+})
 @AutoConfigureMockMvc
 class FriendsControllerTest {
 
@@ -50,7 +55,10 @@ class FriendsControllerTest {
     }
 
     long insertUser(String email) {
-        return jdbc.sql("INSERT INTO users (email, password_hash) VALUES (:email, 'hash') RETURNING id")
+        jdbc.sql("INSERT INTO users (email, password_hash) VALUES (:email, 'hash')")
+                .param("email", email)
+                .update();
+        return jdbc.sql("SELECT id FROM users WHERE email = :email")
                 .param("email", email)
                 .query(Long.class)
                 .single();
